@@ -78,6 +78,7 @@ class ObsiBibleApp : Application(), app.obsi.core.ObsiHost {
     override fun onCreate() {
         super.onCreate()
         app.obsi.core.Brand.init(app.obsi.core.ObsiApp.Bible)
+        app.obsi.core.ObsiStart.onCreate(this)
         app.obsi.core.share.SharedHighlights.source = ::sharedHighlights
         app.obsi.core.share.SharedSearch.source = { q ->
             val marks = app.obsi.core.share.SharedSearch.highlights(q, sharedHighlights())
@@ -117,6 +118,10 @@ class ObsiBibleApp : Application(), app.obsi.core.ObsiHost {
         audio = AudioEngine(this)
         marks = app.obsibible.data.MarksStore(this)
         reviews = app.obsi.core.data.ReviewCards(this)
+        // Highlights and notes, the same on every device, through files in the vault.
+        app.obsi.core.share.DeviceSync.add(app.obsi.core.share.DeviceSync.Collection("marks", app.obsibible.data.Mark.serializer(), { it.id }, { marks.all.value }, { marks.set(it) }, marks.all))
+        app.obsi.core.share.DeviceSync.add(app.obsi.core.share.DeviceSync.Collection("review", app.obsi.core.data.ReviewCard.serializer(), { it.id }, { reviews.cards.value.values.toList() }, { reviews.replaceAll(it) }, reviews.cards))
+        app.obsi.core.share.DeviceSync.start(this)
         app.obsi.core.share.SharedReview.due = {
             val now = System.currentTimeMillis()
             val byId = marks.all.value.associateBy { it.id }
