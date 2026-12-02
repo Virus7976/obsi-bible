@@ -14,8 +14,8 @@ android {
         applicationId = "app.obsibible"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.15.0"
+        versionCode = 34
+        versionName = "0.16.0"
     }
 
     // The release key never lives in the repo. GitHub passes it in through secrets (see
