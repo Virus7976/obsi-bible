@@ -2,6 +2,7 @@ package app.obsibible.ui
 
 import app.obsi.core.ui.ReadingSheet as ObsiReadingSheet
 import app.obsi.core.ui.ActionMenu
+import app.obsi.core.ui.LookupSheet
 import app.obsi.core.ui.QuickAction
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MoreVert
@@ -119,6 +120,7 @@ fun BibleTab(openSearch: () -> Unit, openVersions: () -> Unit, onBack: () -> Uni
     val chapterMarks = remember(allMarks, s.bible, ref.book, ref.chapter) { allMarks.filter { it.sameChapter(ref.book, ref.chapter) }.map { it.inBible(s.bible) } }
     var openMark by remember(ref.chapterRef, s.bible) { mutableStateOf<String?>(null) }
     var noteFor by remember { mutableStateOf<String?>(null) }
+    var lookup by remember { mutableStateOf<Pair<String, String>?>(null) }
     var clipping by remember { mutableStateOf<Pair<Clip, Int>?>(null) }
     var clipMark by remember { mutableStateOf<String?>(null) }
     // Scrolled away from the verse being read: offer a button to go back to it.
@@ -253,6 +255,7 @@ fun BibleTab(openSearch: () -> Unit, openVersions: () -> Unit, onBack: () -> Uni
                                 }
                             }
                             v.onNoteTap = { note = it }
+                            v.onWordHold = { word, verse -> lookup = word to verse }
                             v.credit = credit.first
                             v.onCreditTap = { uri.openUri(credit.second) }
                             v.onAway = { away = it }
@@ -449,6 +452,13 @@ fun BibleTab(openSearch: () -> Unit, openVersions: () -> Unit, onBack: () -> Uni
             clipMark?.let { id -> app.marks.get(id)?.let { app.marks.put(it.copy(clipped = System.currentTimeMillis())) } }
             clipping = null; selected = emptySet()
         }, onDismiss = { clipping = null })
+    }
+    lookup?.let { (word, verse) ->
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        LookupSheet(
+            word, context = verse, source = "${Ref(ref.book, ref.chapter).label} $abbreviation", sourceId = ref.chapterRef.toString(),
+            onOpenUrl = { runCatching { uri.openUri(it) } }, onDismiss = { lookup = null },
+        )
     }
     note?.let { n ->
         ModalBottomSheet(onDismissRequest = { note = null }, containerColor = scheme.surfaceContainer, dragHandle = { SheetHandle() }) {

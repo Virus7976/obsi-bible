@@ -180,7 +180,7 @@ fun HomeTab(openRef: (Ref) -> Unit, openSearch: () -> Unit, openNotes: () -> Uni
             }
         } else {
             Spacer(Modifier.height(28.dp))
-            Text("Hold a verse while you read to highlight it or add a note. Your newest ones show here.", color = scheme.onSurfaceVariant)
+            Text("Tap a verse while you read to highlight it or add a note. Your newest ones show here. Hold a word to look it up.", color = scheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(28.dp))
         // The streak and this week, from every Obsi app on the phone.

@@ -79,6 +79,8 @@ class PageView(context: Context) : NestedScrollView(context) {
     /** True while the reader scrolls down into the text, false when scrolling back up or at the top. */
     var onReading: (Boolean) -> Unit = {}
     var onScrolled: () -> Unit = {}
+    /** A word was held down: the word and its verse, for Look up. */
+    var onWordHold: (word: String, verse: String) -> Unit = { _, _ -> }
 
     private var serif: Typeface = ResourcesCompat.getFont(context, R.font.literata) ?: Typeface.SERIF
     private var serifItalic: Typeface = ResourcesCompat.getFont(context, R.font.literata_italic) ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
@@ -502,14 +504,52 @@ class PageView(context: Context) : NestedScrollView(context) {
     private var downY = 0f
     private var downAt = 0L
     private var downScroll = 0
+    private var held = false
+    private val hold = Runnable {
+        if (dragging != 0) return@Runnable
+        val hit = wordAt(downX + scrollX - text.left, downY + scrollY - text.top) ?: return@Runnable
+        held = true
+        text.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        onWordHold(hit.first, hit.second)
+    }
+
+    /** The word under a point and the text of its verse, or null when the point is not on a word. */
+    private fun wordAt(x: Float, y: Float): Pair<String, String>? {
+        val layout = text.layout ?: return null
+        val ly = (y - text.paddingTop).toInt()
+        if (ly < 0 || ly > layout.height || x < text.paddingLeft || x > text.width - text.paddingRight) return null
+        val line = layout.getLineForVertical(ly)
+        val off = layout.getOffsetForHorizontal(line, x - text.paddingLeft)
+        val t = text.text
+        if (off >= t.length || !isWord(t[off]) || skipped(off)) return null
+        var a = off
+        var b = off
+        while (a > 0 && isWord(t[a - 1]) && !skipped(a - 1)) a--
+        while (b < t.length && isWord(t[b]) && !skipped(b)) b++
+        val word = t.substring(a, b).trim('\'', '’', '-')
+        if (word.isBlank() || word.all { it.isDigit() }) return null
+        val v = verseStarts.lastOrNull { it.second <= off }?.first
+        return word to (v?.let { plain[it] } ?: "")
+    }
 
     // Taps are found here, above the scroll view, so they work however the touch is handled below.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; downAt = System.currentTimeMillis(); downScroll = scrollY; lastTouch = downAt }
-            MotionEvent.ACTION_MOVE -> lastTouch = System.currentTimeMillis()
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; downAt = System.currentTimeMillis(); downScroll = scrollY; lastTouch = downAt
+                held = false
+                removeCallbacks(hold)
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> {
                 lastTouch = System.currentTimeMillis()
+                if (abs(ev.x - downX) >= slop || abs(ev.y - downY) >= slop || abs(scrollY - downScroll) >= slop) removeCallbacks(hold)
+            }
+            MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(hold)
+                lastTouch = System.currentTimeMillis()
+                if (held) { held = false; return super.dispatchTouchEvent(ev) }
                 val still = abs(ev.x - downX) < slop && abs(ev.y - downY) < slop && abs(scrollY - downScroll) < slop
                 if (still && dragging == 0 && lastTouch - downAt < 500) {
                     val handled = super.dispatchTouchEvent(ev)
