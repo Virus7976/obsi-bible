@@ -1,5 +1,6 @@
 package app.obsibible.ui
 
+import app.obsi.core.ui.SheetHeader
 import app.obsi.core.obsidian.Sender as ObsiSender
 
 import app.obsi.core.obsidian.Template
@@ -219,6 +220,24 @@ fun QuoteCard(text: String, color: Int, modifier: Modifier = Modifier, maxLines:
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NoteSheet(mark: Mark, onSave: (note: String, tags: List<String>) -> Unit, onDismiss: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // A swipe down does not close it: only Done, Back, or a tap above it. The note saves as it closes.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = state, sheetGesturesEnabled = false,
+        containerColor = scheme.surfaceContainer, contentColor = scheme.onSurface, dragHandle = { SheetHandle() },
+    ) {
+        NotePanel(mark, onSave, onDone = onDismiss)
+    }
+}
+
+/**
+ * What [NoteSheet] shows, without the sheet, so the highlight's own sheet can slide it in as a step.
+ * The note saves while you type and once more when this closes, whatever closes it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NotePanel(mark: Mark, onSave: (note: String, tags: List<String>) -> Unit, onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val app = LocalApp.current
     val scheme = MaterialTheme.colorScheme
     var field by remember(mark.id) { mutableStateOf(TextFieldValue(mark.note, TextRange(mark.note.length))) }
@@ -238,7 +257,6 @@ fun NoteSheet(mark: Mark, onSave: (note: String, tags: List<String>) -> Unit, on
     var tagText by remember { mutableStateOf("") }
     val known = remember { app.marks.tags() }
     val focus = remember { FocusRequester() }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     fun addTag(t: String) {
         val clean = t.trim().removePrefix("#").replace(' ', '-')
         if (clean.isNotEmpty() && clean !in tags) tags += clean
@@ -250,16 +268,14 @@ fun NoteSheet(mark: Mark, onSave: (note: String, tags: List<String>) -> Unit, on
         androidx.compose.runtime.snapshotFlow { field.text to tags.toList() }
             .collect { (t, tg) -> kotlinx.coroutines.delay(400); if (t.isNotBlank() || tg.isNotEmpty()) onSave(t.trim(), tg) }
     }
-    // A swipe down does not close it: only Done, Back, or a tap above it. Each of those saves first.
-    ModalBottomSheet(
-        onDismissRequest = { save(); onDismiss() }, sheetState = state, sheetGesturesEnabled = false,
-        containerColor = scheme.surfaceContainer, contentColor = scheme.onSurface, dragHandle = { SheetHandle() },
-    ) {
+    val latestSave = androidx.compose.runtime.rememberUpdatedState({ save() })
+    androidx.compose.runtime.DisposableEffect(mark.id) { onDispose { latestSave.value() } }
+    run {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-            Row(Modifier.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(mark.label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Button(onClick = { save(); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = scheme.onSurface, contentColor = scheme.surface)) { Text("Done") }
-            }
+            SheetHeader(
+                mark.label, onBack = onBack, modifier = Modifier.padding(start = if (onBack != null) 4.dp else 22.dp, end = 22.dp),
+                trailing = { Button(onClick = { save(); onDone() }, colors = ButtonDefaults.buttonColors(containerColor = scheme.onSurface, contentColor = scheme.surface)) { Text("Done") } },
+            )
             Spacer(Modifier.height(12.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 18.dp)) {
                 QuoteCard(mark.quote, mark.color, maxLines = 3)

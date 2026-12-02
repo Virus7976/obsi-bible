@@ -10,8 +10,8 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.obsi.core.ui.DrawerMenu
+import app.obsi.core.ui.MenuItem
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.obsi.core.ui.readerTypeface as obsiTypeface
 
@@ -178,7 +178,7 @@ fun BibleTab(openSearch: () -> Unit, openVersions: () -> Unit, onBack: () -> Uni
             var menu by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(24.dp)) {
+                DrawerMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(24.dp)) {
                     val quick = listOf(
                         QuickAction("listen", "Listen", Icons.Rounded.Headphones, on = audio.playing) { menu = false; sheet = true },
                         QuickAction("search", "Search", Icons.Rounded.Search) { menu = false; openSearch() },
@@ -190,22 +190,22 @@ fun BibleTab(openSearch: () -> Unit, openVersions: () -> Unit, onBack: () -> Uni
                         quick, look.quickButtons ?: listOf("listen", "search", "reading", "versions"),
                         onPicked = { keys -> app.settings.update { it.copy(quickButtons = keys) } },
                     ) { _ ->
-                        DropdownMenuItem(
+                        MenuItem(
                             text = { Text("Listen") },
                             leadingIcon = { Icon(Icons.Rounded.Headphones, null) },
                             onClick = { menu = false; sheet = true },
                         )
-                        DropdownMenuItem(
+                        MenuItem(
                             text = { Text("Reading settings") },
                             leadingIcon = { Icon(Icons.Rounded.TextFields, null) },
                             onClick = { menu = false; textSheet = true },
                         )
-                        DropdownMenuItem(
+                        MenuItem(
                             text = { Text("Bibles and versions") },
                             leadingIcon = { Icon(Icons.Outlined.Language, null) },
                             onClick = { menu = false; openVersions() },
                         )
-                        DropdownMenuItem(
+                        MenuItem(
                             text = { Text("Jesus' words in red") },
                             leadingIcon = { Icon(Icons.Rounded.FormatColorText, null) },
                             trailingIcon = { if (s.redLetters) Icon(Icons.Rounded.Check, "On", tint = scheme.primary) },

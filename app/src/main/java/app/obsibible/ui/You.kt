@@ -1,4 +1,9 @@
 package app.obsibible.ui
+import app.obsi.core.ui.SavePanel
+import app.obsi.core.ui.ListRow
+import app.obsi.core.ui.GroupCard
+import app.obsi.core.ui.SheetHeader
+import app.obsi.core.ui.SheetPages
 import app.obsi.core.ui.otherHighlights
 import app.obsi.core.ui.rememberOtherHighlights
 
@@ -36,8 +41,8 @@ import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.obsi.core.ui.DrawerMenu
+import app.obsi.core.ui.MenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -239,9 +244,9 @@ fun MarkCard(m: Mark, abbr: String, onOpen: () -> Unit, onNote: () -> Unit, onCl
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", Modifier.size(24.dp)) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text(if (m.hasNote) "Edit note" else "Add a note") }, onClick = { menu = false; onNote() })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+                DrawerMenu(menu, { menu = false }) {
+                    MenuItem(text = { Text(if (m.hasNote) "Edit note" else "Add a note") }, onClick = { menu = false; onNote() })
+                    MenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
                 }
             }
         }
@@ -331,8 +336,14 @@ fun NotesTab(openRef: (Ref) -> Unit) {
         MarkActionsSheet(
             m, abbr,
             onOpen = { menuFor = null; app.openMark.value = m.id; openRef(m.ref) },
-            onNote = { menuFor = null; noteFor = m.id },
-            onOwnNote = { menuFor = null; clipping = m to clipFor(app, m) },
+            onSaveNote = { text, tg ->
+                app.marks.get(m.id)?.let { now ->
+                    if (text.isBlank() && tg.isEmpty() && !now.hasColor) app.marks.remove(m.id)
+                    else if (text != now.note || tg != now.tags) app.marks.put(now.copy(note = text, tags = tg, updated = System.currentTimeMillis()))
+                }
+            },
+            clip = { clipFor(app, m) },
+            onClipped = { app.marks.get(m.id)?.let { app.marks.put(it.copy(clipped = System.currentTimeMillis())) } },
             onCopy = { menuFor = null; Sender.copy(context, text); android.widget.Toast.makeText(context, "Copied.", android.widget.Toast.LENGTH_SHORT).show() },
             onShare = {
                 menuFor = null
@@ -413,30 +424,45 @@ private fun StatusPill(text: String, done: Boolean) {
 @Composable
 private fun MarkActionsSheet(
     m: Mark, abbr: String,
-    onOpen: () -> Unit, onNote: () -> Unit, onOwnNote: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onSaveNote: (String, List<String>) -> Unit,
+    clip: () -> Clip,
+    onClipped: () -> Unit,
+    onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = scheme.surfaceContainer, dragHandle = { SheetHandle() }) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text("${m.label} $abbr", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 22.dp))
-            Text(m.quote, fontFamily = SerifFont, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 10.dp))
-            ActionRow(BarIcons.play, "Open in the Bible", onOpen)
-            ActionRow(BarIcons.note, if (m.hasNote) "Edit the note" else "Write a note", onNote)
-            ActionRow(BarIcons.obsidian, if (m.clipped > 0) "Make its own note again" else "Make its own note", onOwnNote)
-            ActionRow(BarIcons.copy, "Copy", onCopy)
-            ActionRow(BarIcons.share, "Share", onShare)
-            ActionRow(BarIcons.delete, "Delete", onDelete, danger = true)
-        }
+    val context = LocalContext.current
+    // The note and the Obsidian note slide in inside this sheet. Back slides back to this list.
+    var step by remember(m.id) { mutableStateOf<String?>(null) }
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = state, containerColor = scheme.surfaceContainer, dragHandle = { SheetHandle() },
+        sheetGesturesEnabled = step == null,
+    ) {
+        SheetPages(step, onBack = { step = null }) { page -> when (page) {
+            "note" -> NotePanel(m, onSaveNote, onDone = onDismiss, onBack = { step = null })
+            "clip" -> {
+                val c = remember(m.id) { clip() }
+                val subject = remember(c) { VerseSubject(c) }
+                SavePanel(subject, onDismiss, onDone = { message, ok ->
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (ok) onClipped()
+                    onDismiss()
+                }, onBack = { step = null })
+            }
+            else -> Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetHeader("${m.label} $abbr")
+                Text(m.quote, fontFamily = SerifFont, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = scheme.onSurfaceVariant)
+                GroupCard {
+                    ListRow(BarIcons.play, "Open in the Bible", onClick = onOpen)
+                    ListRow(BarIcons.note, if (m.hasNote) "Edit the note" else "Write a note") { step = "note" }
+                    ListRow(BarIcons.obsidian, if (m.clipped > 0) "Make its own note again" else "Make its own note") { step = "clip" }
+                    ListRow(BarIcons.copy, "Copy", onClick = onCopy)
+                    ListRow(BarIcons.share, "Share", onClick = onShare)
+                }
+                GroupCard { ListRow(BarIcons.delete, "Delete", scheme.error, onClick = onDelete) }
+            }
+        } }
     }
 }
 
-@Composable
-private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit, danger: Boolean = false) {
-    val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (danger) scheme.error else scheme.onSurface)
-        Spacer(Modifier.width(18.dp))
-        Text(text, fontSize = 17.sp, color = if (danger) scheme.error else scheme.onSurface)
-    }
-}
