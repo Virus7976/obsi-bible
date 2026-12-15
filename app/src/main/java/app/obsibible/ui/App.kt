@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Home
 import android.Manifest
 import android.os.Build
@@ -101,6 +103,7 @@ val LocalApp = staticCompositionLocalOf<ObsiBibleApp> { error("no app") }
 /** The tabs along the bottom. The Bible itself opens on top of them, like an article in ObsiRead. */
 enum class Tab(val label: String, val icon: ImageVector, val on: ImageVector) {
     Home("Home", Icons.Outlined.Home, Icons.Filled.Home),
+    Bible("Bible", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook),
     Notes("Notes", Icons.AutoMirrored.Outlined.StickyNote2, Icons.AutoMirrored.Filled.StickyNote2),
     Search("Search", Icons.Outlined.Search, Icons.Filled.Search),
     You("You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
@@ -243,6 +246,7 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit, push: (Screen) -> Unit, openRef
                         Tab.Search -> SearchScreen(onOpen = openRef, onBack = null, autofocus = false)
                         Tab.You -> YouTab(openSettings = { push(Screen.Settings) }, openRef = openRef)
                         Tab.Notes -> NotesTab(openRef = openRef)
+                        Tab.Bible -> BooksTab(openRef = openRef)
                     }
                 }
             }
