@@ -2,6 +2,9 @@ name: Release
 
 # Push a tag like v1.0.1 and GitHub builds the APK and publishes a release.
 # The description comes from docs/releases/<tag>.md. No personal token is used.
+# The tests run first. The release also carries the crash map (mapping.txt), which turns a crash
+# report from the app back into real names. A failed step opens a public issue with its error lines,
+# because the run's own logs need a GitHub login to read.
 on:
   push:
     tags: ['v*']
@@ -13,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
@@ -20,7 +24,7 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,18 +58,41 @@ jobs:
             echo "No release key secret. Using the debug key."
           fi
 
+      - name: Tests
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest --console=plain --no-daemon 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
       - name: Build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleRelease --console=plain --no-daemon
+          set -o pipefail
+          ./gradlew :app:assembleRelease --console=plain --no-daemon 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "ObsiBible-${TAG}.apk"
-          gh release create "$TAG" "ObsiBible-${TAG}.apk" \
+          gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "ObsiBible-${TAG}-mapping.txt.gz"
+          gh release create "$TAG" "ObsiBible-${TAG}.apk" "ObsiBible-${TAG}-mapping.txt.gz" \
             --title "Obsi Bible ${TAG#v}" \
             --notes-file "docs/releases/${TAG}.md"
+
+      - name: Tell why it failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          {
+            echo "The release of ${TAG} failed in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}."
+            echo
+            echo "Error lines:"
+            echo '```'
+            if [ -s "$log" ]; then grep -nE "^e: |error:|FAILED|What went wrong|Exception|> Task .*FAILED" "$log" | head -60; echo "..."; tail -40 "$log"; else echo "The failure came before the build: the description or version check, or the Android setup."; fi
+            echo '```'
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "Release ${TAG} failed" --body-file "$RUNNER_TEMP/issue.md" || true
